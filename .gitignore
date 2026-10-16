@@ -1,0 +1,17 @@
+# 编译产物
+*.exe
+*.o
+*.obj
+*.obj.enc
+*.pdb
+*.ilk
+*.idb
+snake.obj
+
+# VS Code / cpptools 缓存
+.vscode/ipch/
+.vscode/browse.vc.db*
+
+# 其他
+*.log
+build/

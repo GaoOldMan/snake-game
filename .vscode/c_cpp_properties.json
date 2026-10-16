@@ -1,0 +1,26 @@
+{
+  "version": 4,
+  "configurations": [
+    {
+      "name": "MinGW-w64 (Code::Blocks 自带, x64)",
+      "compilerPath": "C:/Program Files/CodeBlocks/MinGW/bin/gcc.exe",
+      "cStandard": "c17",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "windows-gcc-x64",
+      "includePath": ["${workspaceFolder}/**"],
+      "defines": ["_WIN32", "UNICODE", "_UNICODE"],
+      "browse": {
+        "path": ["${workspaceFolder}"],
+        "limitSymbolsToIncludedHeaders": true
+      }
+    },
+    {
+      "name": "MSVC (只有装了 VS Build Tools 才可选)",
+      "compilerPath": "",
+      "cStandard": "c17",
+      "intelliSenseMode": "windows-msvc-x64",
+      "includePath": ["${workspaceFolder}/**"],
+      "defines": ["_WIN32", "_CRT_SECURE_NO_WARNINGS"]
+    }
+  ]
+}

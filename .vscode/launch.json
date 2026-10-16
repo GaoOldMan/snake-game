@@ -1,0 +1,67 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // ★ 平时用这个：F5 = 编译 + 打开一个真正的控制台窗口运行游戏，可下断点单步调试
+      "name": "▶ 调试贪吃蛇 (gcc + gdb, 外部控制台)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/snake.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "environment": [],
+      "externalConsole": true,          // 必须为 true：游戏要用 Win32 控制台 API，用 VS Code 内置终端跑不起来
+      "MIMode": "gdb",
+      "miDebuggerPath": "${config:snake.gdbPath}",
+      "preLaunchTask": "build (gcc, debug)",
+      "setupCommands": [
+        { "description": "为 gdb 启用整齐打印", "text": "-enable-pretty-printing", "ignoreFailures": true },
+        { "description": "sizeof 显示为字节数", "text": "set print elements 0", "ignoreFailures": true }
+      ]
+    },
+    {
+      // 觉得默认字号不够大就用这个（等价于给游戏加 --font-size 30）
+      "name": "▶ 调试贪吃蛇 (大字号 30px)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/snake.exe",
+      "args": ["--font-size", "30"],
+      "cwd": "${workspaceFolder}",
+      "externalConsole": true,
+      "MIMode": "gdb",
+      "miDebuggerPath": "${config:snake.gdbPath}",
+      "preLaunchTask": "build (gcc, debug)",
+      "setupCommands": [
+        { "description": "为 gdb 启用整齐打印", "text": "-enable-pretty-printing", "ignoreFailures": true }
+      ]
+    },
+    {
+      // 想在 VS Code 集成终端里看输出、打断点，用这个（游戏逻辑会被跑到，但画面是控制台 API 画的，看不到棋盘）
+      "name": "▶ 调试自检 --selftest (集成终端)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/snake.exe",
+      "args": ["--selftest"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${config:snake.gdbPath}",
+      "preLaunchTask": "build (gcc, debug)",
+      "setupCommands": [
+        { "description": "为 gdb 启用整齐打印", "text": "-enable-pretty-printing", "ignoreFailures": true }
+      ]
+    },
+    {
+      // 只有当你额外安装了 Visual Studio / Build Tools 时才可用
+      "name": "▶ 调试 (MSVC / cppvsdbg)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/snake.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "console": "externalTerminal",
+      "avoidWindowsConsoleRedirection": true,
+      "preLaunchTask": "build (MSVC, 需装 VS Build Tools)"
+    }
+  ]
+}

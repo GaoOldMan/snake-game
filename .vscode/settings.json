@@ -1,0 +1,21 @@
+{
+  // 工具链路径（唯一需要修改的地方；默认指向 Code::Blocks 自带的 MinGW-W64）
+  // 如果你以后自己装了 MinGW，只改这两行即可，tasks.json / launch.json 会自动跟随。
+  "snake.gccPath": "C:/Program Files/CodeBlocks/MinGW/bin/gcc.exe",
+  "snake.gdbPath": "C:/Program Files/CodeBlocks/MinGW/bin/gdb.exe",
+
+  "files.encoding": "utf8",
+  "files.eol": "\r\n",
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+
+  // 让 VS Code 的 C/C++ 插件用同一套编译器做语法解析和错误提示
+  "C_Cpp.default.compilerPath": "C:/Program Files/CodeBlocks/MinGW/bin/gcc.exe",
+  "C_Cpp.default.cStandard": "c17",
+  "C_Cpp.default.intelliSenseMode": "windows-gcc-x64",
+
+  // 在 VS Code 终端里也能直接用 gcc / gdb 命令
+  "terminal.integrated.env.windows": {
+    "PATH": "C:\\Program Files\\CodeBlocks\\MinGW\\bin;${env:PATH}"
+  }
+}
