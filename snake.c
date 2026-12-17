@@ -19,8 +19,11 @@
  *  实现要点：
  *      1) 逻辑与渲染分离：game_step() 只改状态，render_frame() 只写缓冲区，
  *         二者互不依赖，因此 --selftest / --dump 可以脱离真实控制台跑。
- *      2) 渲染用「整屏重建 + 一次 WriteConsoleOutputW」写入，避免闪烁和光标跳动。
+ *      2) 渲染用「整屏重建 + 一次 WriteConsoleOutputW」写入，避免闪烁和光标跳动；
+ *         画面没变化时跳过 blit（脏标记），空闲时几乎不产生控制台系统调用。
  *      3) 蛇身用环形缓冲存储，前进/生长都是 O(1)，不需要搬移数组。
+ *      4) 占用位图 occ[][] 记录蛇身格子：放食物 O(1) 判定、渲染 O(蛇长)
+ *         直接遍历蛇身画格，不再对整个棋盘逐格扫蛇（原 O(格数×蛇长)）。
  * ==========================================================================*/
 
 #define _CRT_SECURE_NO_WARNINGS
@@ -81,6 +84,7 @@ typedef struct {
     Point    ring[MAX_CELLS];   /* 蛇身环形缓冲：ring[(head - i + N) % N] 是第 i 节 */
     int      head;              /* 蛇头在 ring 中的下标 */
     int      len;               /* 蛇身长度 */
+    bool     occ[BOARD_H][BOARD_W];   /* 占用位图：蛇身格子集合（与 ring 保持同步） */
     Dir      dir;               /* 当前方向 */
     Dir      pending[2];        /* 输入缓冲：最多缓存 2 次转向，避免快速按键丢失 */
     int      pending_n;
@@ -151,6 +155,12 @@ static bool cell_on_snake(const Game *g, int x, int y, int *index_from_head)
     return false;
 }
 
+/* 占用位图维护：与 ring 的增删保持同步（只在 game_reset / game_step / set_snake 里改） */
+static void occ_set(Game *g, int x, int y, bool v)
+{
+    if (x >= 0 && x < BOARD_W && y >= 0 && y < BOARD_H) g->occ[y][x] = v;
+}
+
 static uint32_t rng_next(Game *g)                 /* xorshift32，确定性随机 */
 {
     uint32_t x = g->rng;
@@ -168,14 +178,14 @@ static void place_food(Game *g)
         g->alive = false;
         return;
     }
-    for (int tries = 0; tries < 1000; ++tries) {  /* 随机采样 */
+    for (int tries = 0; tries < 1000; ++tries) {  /* 随机采样（O(1) 判定占用） */
         int x = (int)(rng_next(g) % BOARD_W);
         int y = (int)(rng_next(g) % BOARD_H);
-        if (!cell_on_snake(g, x, y, NULL)) { g->food.x = x; g->food.y = y; return; }
+        if (!g->occ[y][x]) { g->food.x = x; g->food.y = y; return; }
     }
     for (int y = 0; y < BOARD_H; ++y) {           /* 兜底：线性扫描第一个空格 */
         for (int x = 0; x < BOARD_W; ++x) {
-            if (!cell_on_snake(g, x, y, NULL)) { g->food.x = x; g->food.y = y; return; }
+            if (!g->occ[y][x]) { g->food.x = x; g->food.y = y; return; }
         }
     }
 }
@@ -197,9 +207,11 @@ static void game_reset(Game *g, uint32_t seed)
     g->best = best;
     g->rng = seed ? seed : 0x1234567u;
 
+    memset(g->occ, 0, sizeof g->occ);
     for (int i = 0; i < INIT_LEN; ++i) {           /* 蛇身从中心向左铺开 */
-        g->ring[(g->head - i + MAX_CELLS) % MAX_CELLS].x = cx - i;
-        g->ring[(g->head - i + MAX_CELLS) % MAX_CELLS].y = cy;
+        Point p = { cx - i, cy };
+        g->ring[(g->head - i + MAX_CELLS) % MAX_CELLS] = p;
+        occ_set(g, p.x, p.y, true);
     }
     place_food(g);
 }
@@ -249,17 +261,21 @@ static bool game_step(Game *g)
 
     bool eat = (nh.x == g->food.x && nh.y == g->food.y);
     /* 不吃食物时，尾格会在本帧让开，所以撞到尾巴不算死 */
-    int limit = eat ? g->len : g->len - 1;
-    for (int i = 0; i < limit; ++i) {
-        Point p = snake_at(g, i);
-        if (p.x == nh.x && p.y == nh.y) {
+    Point tail = snake_at(g, g->len - 1);
+    if (g->occ[nh.y][nh.x]) {
+        bool is_tail = (nh.x == tail.x && nh.y == tail.y);
+        if (eat || !is_tail) {
             g->alive = false;                      /* 撞自己 */
             return false;
         }
     }
 
+    if (!eat) {                                    /* 旧尾格本帧让开，先从位图摘除 */
+        occ_set(g, tail.x, tail.y, false);
+    }
     g->head = (g->head + 1) % MAX_CELLS;           /* 写入新蛇头（旧尾格自动失效） */
     g->ring[g->head] = nh;
+    occ_set(g, nh.x, nh.y, true);
 
     if (eat) {
         g->len++;
@@ -344,19 +360,17 @@ static void render_frame(const Game *g)
         cell_put(VIEW_W - 1, y, GLYPH_FILL, ATTR_WALL);
     }
 
-    for (int by = 0; by < BOARD_H; ++by) {          /* 蛇与食物 */
-        for (int bx = 0; bx < BOARD_W; ++bx) {
-            int sx = 1 + bx * CELL_COLS;
-            int sy = ROW_BOARD + by;
-            int idx = -1;
-            if (cell_on_snake(g, bx, by, &idx)) {
-                wchar_t ch = GLYPH_FILL;
-                WORD attr = (idx == 0) ? ATTR_HEAD : ATTR_SNAKE;
-                for (int k = 0; k < CELL_COLS; ++k) cell_put(sx + k, sy, ch, attr);
-            } else if (bx == g->food.x && by == g->food.y) {
-                for (int k = 0; k < CELL_COLS; ++k) cell_put(sx + k, sy, GLYPH_FILL, ATTR_FOOD);
-            }
-        }
+    for (int i = 0; i < g->len; ++i) {              /* 蛇身：直接遍历画格，O(蛇长) */
+        Point p = snake_at(g, i);
+        int sx = 1 + p.x * CELL_COLS;
+        int sy = ROW_BOARD + p.y;
+        WORD attr = (i == 0) ? ATTR_HEAD : ATTR_SNAKE;
+        for (int k = 0; k < CELL_COLS; ++k) cell_put(sx + k, sy, GLYPH_FILL, attr);
+    }
+    {                                               /* 食物 */
+        int sx = 1 + g->food.x * CELL_COLS;
+        int sy = ROW_BOARD + g->food.y;
+        for (int k = 0; k < CELL_COLS; ++k) cell_put(sx + k, sy, GLYPH_FILL, ATTR_FOOD);
     }
 
     text_put_center(ROW_HELP, S->help, ATTR_DIM);
@@ -527,9 +541,12 @@ static void console_restore(HANDLE hOut, const Game *g)
 
 /* ============================== 输入 ===================================== */
 
-static void handle_input(Game *g, bool *quit)
+/* 处理本次轮询里积累的按键。返回是否有按键被消费（= 画面可能变化，需要重画）。 */
+static bool handle_input(Game *g, bool *quit)
 {
+    bool acted = false;
     while (_kbhit()) {
+        acted = true;
         int c = _getch();
         if (c == 0 || c == 0xE0) {                 /* 方向键：前缀 + 扫描码 */
             int c2 = _getch();
@@ -553,6 +570,7 @@ static void handle_input(Game *g, bool *quit)
             default: break;
         }
     }
+    return acted;
 }
 
 /* ============================== 自检 ===================================== */
@@ -569,8 +587,13 @@ static void set_snake(Game *g, const Point *pts, int n, Dir d)
 {
     g->len = n;
     g->head = 0;
+    memset(g->occ, 0, sizeof g->occ);
     g->ring[0] = pts[0];                           /* pts[0] 是蛇头 */
-    for (int i = 1; i < n; ++i) g->ring[(MAX_CELLS - i) % MAX_CELLS] = pts[i];
+    occ_set(g, pts[0].x, pts[0].y, true);
+    for (int i = 1; i < n; ++i) {
+        g->ring[(MAX_CELLS - i) % MAX_CELLS] = pts[i];
+        occ_set(g, pts[i].x, pts[i].y, true);
+    }
     g->dir = d;
     g->pending_n = 0;
     g->alive = true;
@@ -853,17 +876,22 @@ int main(int argc, char **argv)
 
     ULONGLONG last = GetTickCount64();
     bool quit = false;
+    bool redraw = true;                            /* 首帧必须画 */
     while (!quit) {
-        handle_input(&g, &quit);
+        bool acted = handle_input(&g, &quit);
         ULONGLONG now = GetTickCount64();
         if (!g.alive || g.paused) {
             last = now;                            /* 暂停/死亡时不累积时间 */
         } else if (now - last >= (ULONGLONG)step_interval_ms(&g)) {
             game_step(&g);
             last = now;
+            acted = true;
         }
         render_frame(&g);
-        screen_blit(hOut);
+        if (acted || redraw) {                     /* 画面没变就不做 blit 系统调用 */
+            screen_blit(hOut);
+            redraw = false;
+        }
         Sleep(8);                                  /* 约 125 次/秒的轮询，按键响应跟手 */
     }
 
