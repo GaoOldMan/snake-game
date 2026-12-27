@@ -63,12 +63,9 @@ jobs:
           Write-Host "dump 行数=$($dump.Count)  help 行数=$($help.Count)  OK"
 
   console-e2e:
-    name: Windows · 真实控制台端到端（verify-console.ps1，实验性）
+    name: Windows · 真实控制台端到端（verify-console.ps1）
     runs-on: windows-latest
     timeout-minutes: 15
-    # 实验性：GitHub 托管 runner 不一定给得到真实控制台窗口，失败不拦合并；
-    # 稳定通过后再去掉 continue-on-error。
-    continue-on-error: true
     steps:
       - name: 检出源码
         uses: actions/checkout@v4

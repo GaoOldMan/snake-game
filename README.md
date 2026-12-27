@@ -138,7 +138,9 @@ visible window     : 66 x 25 chars  window size (px)  : 792 x 600
 自检结束: ALL PASS（失败 0 项）
 ```
 
-> **CI 自动跑**：每次 push / PR 都会在 GitHub Actions（`windows-latest`）上用 gcc 编译，自动执行 `--selftest`（要求 22 项 PASS、0 FAIL）以及 `--dump` / `--help` 冒烟（脚本见 `.github/workflows/ci.yml`）。
+> **CI 自动跑**：每次 push / PR 都会在 GitHub Actions（`windows-latest`）上自动执行两步：
+> ① gcc 编译 + `--selftest`（要求 22 项 PASS、0 FAIL）+ `--dump` / `--help` 冒烟；
+> ② 在真实控制台窗口跑 `tests/verify-console.ps1`（13 项断言全过）。脚本见 `.github/workflows/ci.yml`。
 
 ---
 
@@ -231,7 +233,7 @@ snake-game/
 ├─ README.md
 ├─ LICENSE                       # MIT
 ├─ .gitignore                    # 忽略 *.exe 等编译产物
-├─ .github/workflows/ci.yml      # CI：GitHub Actions（windows-latest）自动 gcc 编译 + --selftest + 冒烟
+├─ .github/workflows/ci.yml      # CI：GitHub Actions（windows-latest）自动 gcc 编译 + --selftest + 真实控制台端到端
 ├─ .vscode/
 │  ├─ tasks.json                 # 构建任务：gcc debug / gcc release / run / selftest / MSVC
 │  ├─ launch.json                # F5 调试配置：gcc+gdb 外部控制台 / 自检 / MSVC
