@@ -113,21 +113,21 @@ function Attr-Histogram([object]$scr) {
     return ($parts -join "  ")
 }
 
-function Send-Key([string]$text, [int]$vk) {
+function Send-Key([string]$text, [int]$vk, [int]$scan = 0) {
     $uni = [char]0
     if ($text.Length -gt 0) { $uni = [char]$text[0] }
     $down = New-Object Con+KEY_EVENT_RECORD
     $down.bKeyDown = 1
     $down.wRepeatCount = 1
     $down.wVirtualKeyCode = [uint16]$vk
-    $down.wVirtualScanCode = 0
+    $down.wVirtualScanCode = [uint16]$scan
     $down.UnicodeChar = $uni
     $down.dwControlKeyState = 0
     $up = New-Object Con+KEY_EVENT_RECORD
     $up.bKeyDown = 0
     $up.wRepeatCount = 1
     $up.wVirtualKeyCode = [uint16]$vk
-    $up.wVirtualScanCode = 0
+    $up.wVirtualScanCode = [uint16]$scan
     $up.UnicodeChar = $uni
     $up.dwControlKeyState = 0
 
@@ -230,7 +230,7 @@ try {
     Start-Sleep -Milliseconds 250
     $s3b = Read-Screen
     $headBefore = Find-AttrCell $s3b $ATTR_HEAD
-    Send-Key '' 0x26
+    Send-Key '' 0x26 0x48   # VK_UP + scan code 0x48: UCRT _getch() returns arrows as 0xE0 + scan code
     Start-Sleep -Milliseconds 700
     $s4 = Read-Screen
     $head4 = Find-AttrCell $s4 $ATTR_HEAD
