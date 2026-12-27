@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: Windows · gcc 编译 + 逻辑自检
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+
+      - name: 准备 MinGW-w64 gcc（MSYS2）
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc
+
+      - name: 编译 snake.c（gcc -std=c17 -O2 -Wall -Wextra -static）
+        shell: msys2 {0}
+        run: |
+          gcc --version | head -n 1
+          gcc -std=c17 -O2 -Wall -Wextra -static snake.c -o snake.exe
+          ls -l snake.exe
+
+      - name: 自检 --selftest（22 项断言）
+        shell: pwsh
+        run: |
+          $out = & .\snake.exe --selftest 2>&1
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          $pass = @($out | Select-String -SimpleMatch '[PASS]').Count
+          $fail = @($out | Select-String -SimpleMatch '[FAIL]').Count
+          Write-Host "exit=$code  PASS=$pass  FAIL=$fail"
+          if ($code -ne 0) { throw "selftest 退出码 $code" }
+          if ($fail -ne 0) { throw "有 $fail 项失败" }
+          if ($pass -lt 22) { throw "期望至少 22 项 PASS，实际 $pass" }
+
+      - name: 无控制台冒烟 --dump / --help
+        shell: pwsh
+        run: |
+          $dump = & .\snake.exe --dump --seed 123 2>&1
+          if ($LASTEXITCODE -ne 0) { throw "--dump 退出码 $LASTEXITCODE" }
+          $text = $dump -join "`n"
+          if ($text -notmatch 'S N A K E') { throw "--dump 输出缺少标题文字" }
+          if ($text -notmatch 'render buffer') { throw "--dump 输出缺少渲染缓冲区标记" }
+          $help = & .\snake.exe --help 2>&1
+          if ($LASTEXITCODE -ne 0) { throw "--help 退出码 $LASTEXITCODE" }
+          if (($help -join "`n") -notmatch '--selftest') { throw "--help 输出缺少 --selftest 参数说明" }
+          Write-Host "dump 行数=$($dump.Count)  help 行数=$($help.Count)  OK"
+
+  console-e2e:
+    name: Windows · 真实控制台端到端（verify-console.ps1，实验性）
+    runs-on: windows-latest
+    timeout-minutes: 15
+    # 实验性：GitHub 托管 runner 不一定给得到真实控制台窗口，失败不拦合并；
+    # 稳定通过后再去掉 continue-on-error。
+    continue-on-error: true
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+
+      - name: 准备 MinGW-w64 gcc（MSYS2）
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc
+
+      - name: 编译
+        shell: msys2 {0}
+        run: gcc -std=c17 -O2 -static -s snake.c -o snake.exe
+
+      - name: 跑 tests/verify-console.ps1
+        shell: pwsh
+        run: |
+          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\verify-console.ps1 2>&1
+          $out | ForEach-Object { Write-Host $_ }
+          $text = $out -join "`n"
+          if ($text -notmatch 'RESULT: pass=([1-9]\d*) fail=0') {
+            throw "端到端验证未全部通过（没看到 RESULT: pass=N fail=0）"
+          }
+          Write-Host "verify-console 全部通过：$($Matches[0])"

@@ -1,5 +1,7 @@
 # 贪吃蛇 · SNAKE（C / Win32 控制台）
 
+[![CI](https://github.com/GaoOldMan/snake-game/actions/workflows/ci.yml/badge.svg)](https://github.com/GaoOldMan/snake-game/actions/workflows/ci.yml)
+
 一个用 **纯 C（C17）** 写的 Windows 控制台贪吃蛇：零第三方依赖，只用 Win32 API 画界面和读键盘。
 逻辑与渲染彻底分离，自带 22 项逻辑自检和一套端到端验证脚本。
 
@@ -136,6 +138,8 @@ visible window     : 66 x 25 chars  window size (px)  : 792 x 600
 自检结束: ALL PASS（失败 0 项）
 ```
 
+> **CI 自动跑**：每次 push / PR 都会在 GitHub Actions（`windows-latest`）上用 gcc 编译，自动执行 `--selftest`（要求 22 项 PASS、0 FAIL）以及 `--dump` / `--help` 冒烟（脚本见 `.github/workflows/ci.yml`）。
+
 ---
 
 ## 四、用 VS Code 开发 / 调试（可选）
@@ -227,6 +231,7 @@ snake-game/
 ├─ README.md
 ├─ LICENSE                       # MIT
 ├─ .gitignore                    # 忽略 *.exe 等编译产物
+├─ .github/workflows/ci.yml      # CI：GitHub Actions（windows-latest）自动 gcc 编译 + --selftest + 冒烟
 ├─ .vscode/
 │  ├─ tasks.json                 # 构建任务：gcc debug / gcc release / run / selftest / MSVC
 │  ├─ launch.json                # F5 调试配置：gcc+gdb 外部控制台 / 自检 / MSVC
